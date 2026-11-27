@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const Engine = require('../shared/engine.js');
+const YarnPrep = require('../shared/yarn.js');
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const ROOT = path.join(__dirname, '..');
@@ -29,7 +30,12 @@ const MIME = {
 };
 
 const state = Engine.createInitialState();
+const yarnState = YarnPrep.createYarnState();
 const clients = new Map(); // station -> ws
+
+function yarnInventory() {
+  return { cones: YarnPrep.listCones(yarnState) };
+}
 
 function serveFile(res, filePath) {
   fs.readFile(filePath, (err, data) => {
@@ -50,7 +56,12 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, seq: state.seq, peers: clients.size }));
+    res.end(JSON.stringify({
+      ok: true,
+      seq: state.seq,
+      peers: clients.size,
+      cones: Object.keys(yarnState.cones).length
+    }));
     return;
   }
   let rel = decodeURIComponent(url.pathname);
@@ -82,6 +93,71 @@ function broadcast(msg) {
 
 function send(ws, msg) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+}
+
+function broadcastYarnInventory() {
+  broadcast({ type: 'yarn:inventory', yarn: yarnInventory() });
+}
+
+function replyYarnError(ws, reqId, code, reason) {
+  send(ws, { type: 'yarn:error', reqId: reqId == null ? null : reqId, code: code || 'error', reason: reason });
+}
+
+// 试织备纱消息处理。确认发纱为同步核验+扣减，Node 单线程内不会被另一工位的消息穿插。
+function handleYarnMessage(ws, msg) {
+  var reqId = msg.reqId;
+  try {
+    if (msg.type === 'yarn:upsertCone') {
+      var saved = YarnPrep.upsertCone(yarnState, msg.cone || {});
+      if (!saved.ok) return replyYarnError(ws, reqId, 'invalid_cone', saved.reason);
+      broadcastYarnInventory();
+      send(ws, { type: 'yarn:mutationResult', reqId: reqId, ok: true, yarn: yarnInventory() });
+      return;
+    }
+
+    if (msg.type === 'yarn:deleteCone') {
+      var removed = YarnPrep.deleteCone(yarnState, msg.tubeId);
+      if (!removed.ok) return replyYarnError(ws, reqId, 'unknown_cone', removed.reason);
+      broadcastYarnInventory();
+      send(ws, { type: 'yarn:mutationResult', reqId: reqId, ok: true, yarn: yarnInventory() });
+      return;
+    }
+
+    if (msg.type === 'yarn:trial') {
+      var made = YarnPrep.createTrial(yarnState, state, {
+        station: ws.station,
+        pieces: msg.pieces,
+        lots: msg.lots || {}
+      });
+      if (!made.ok) return replyYarnError(ws, reqId, made.code || 'bad_trial', made.reason);
+      send(ws, { type: 'yarn:trialResult', reqId: reqId, trial: made.trial });
+      return;
+    }
+
+    if (msg.type === 'yarn:confirm') {
+      var answered = YarnPrep.confirmIssue(yarnState, state, {
+        station: ws.station,
+        confirmId: msg.confirmId,
+        trialId: msg.trialId
+      });
+      // 只有真正首次确认成功才扣了库存，需要广播给另一工位；重放/退回均无库存变化
+      if (!answered.replay && answered.outcome.status === 'confirmed') {
+        broadcastYarnInventory();
+      }
+      send(ws, {
+        type: 'yarn:confirmResult',
+        reqId: reqId,
+        replay: answered.replay,
+        result: answered.outcome,
+        yarn: yarnInventory()
+      });
+      return;
+    }
+
+    replyYarnError(ws, reqId, 'unknown_type', '未知的备纱消息类型: ' + msg.type);
+  } catch (e) {
+    replyYarnError(ws, reqId, 'internal', '服务端备纱处理异常: ' + (e && e.message ? e.message : e));
+  }
 }
 
 wss.on('connection', (ws) => {
@@ -122,6 +198,7 @@ wss.on('connection', (ws) => {
       send(ws, {
         type: 'snapshot',
         snapshot: Engine.toSnapshot(state),
+        yarn: yarnInventory(),
         peerCount: peerCount()
       });
       broadcast({ type: 'presence', peerCount: peerCount() });
@@ -130,6 +207,12 @@ wss.on('connection', (ws) => {
 
     if (ws.station === null) {
       send(ws, { type: 'error', reason: '请先发送 hello 选择工位' });
+      return;
+    }
+
+    // 试织备纱协议（纱筒录入 / 试配 / 确认发纱），全部在同一 WS 上按 reqId 应答
+    if (typeof msg.type === 'string' && msg.type.indexOf('yarn:') === 0) {
+      handleYarnMessage(ws, msg);
       return;
     }
 
@@ -161,6 +244,7 @@ wss.on('connection', (ws) => {
       send(ws, {
         type: 'snapshot',
         snapshot: Engine.toSnapshot(state),
+        yarn: yarnInventory(),
         peerCount: peerCount()
       });
       return;
@@ -202,4 +286,4 @@ server.listen(PORT, () => {
   console.log(`提花协同演示已启动: http://localhost:${PORT}  (WebSocket 路径 /ws)`);
 });
 
-module.exports = { server, wss, state };
+module.exports = { server, wss, state, yarnState };

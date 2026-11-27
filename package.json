@@ -6,7 +6,9 @@
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",
-    "test": "node --test \"server/test/*.test.js\""
+    "test": "node --test \"server/test/*.test.js\"",
+    "yarn:check": "node scripts/yarn-check.js",
+    "smoke": "node scripts/smoke.js"
   },
   "engines": {
     "node": ">=20"

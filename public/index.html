@@ -77,8 +77,101 @@
     </aside>
   </main>
 
+  <!-- 试织备纱：纱筒库存、1~6 片试配、逐片方案、确认发纱 -->
+  <section class="yarn-section">
+    <div class="yarn-head">
+      <h2>试织备纱</h2>
+      <p class="hint">
+        用量按<b>服务端确认图</b>的各色格数 × 每片“每格纱长”计算；每种颜色整批只用一个染批，
+        每片的每种颜色须从一个筒取（不可拆筒），一筒可供多片。两工位可各自试配、确认发纱，试配期间可照常改图。
+      </p>
+    </div>
+
+    <div class="yarn-grid">
+      <!-- ① 纱筒库存录入 -->
+      <div class="yarn-card">
+        <h3>① 纱筒库存（筒号 / 色号 / 染批 / 余纱）</h3>
+        <form id="cone-form" class="cone-form">
+          <div class="cone-form-grid">
+            <label>筒号
+              <input id="cone-tube" maxlength="64" placeholder="如 T-01" autocomplete="off" required />
+            </label>
+            <label>色号
+              <select id="cone-color"></select>
+            </label>
+            <label>染批
+              <input id="cone-lot" maxlength="40" placeholder="如 D2026-A" autocomplete="off" required />
+            </label>
+            <label>余纱厘米数
+              <input id="cone-remain" type="number" min="0" step="any" placeholder="如 12000" required />
+            </label>
+          </div>
+          <div class="cone-form-actions">
+            <button type="submit" id="cone-save-btn" class="primary-btn">录入 / 更新该筒</button>
+            <button type="button" id="cone-reset-form" class="mini-btn">清空表单</button>
+            <button type="button" id="cone-seed-btn" class="mini-btn">填入示例筒</button>
+          </div>
+          <div id="cone-form-msg" class="form-msg"></div>
+        </form>
+        <table class="cone-table">
+          <thead>
+            <tr><th>筒号</th><th>色号</th><th>染批</th><th class="num">余纱 cm</th><th></th></tr>
+          </thead>
+          <tbody id="cone-tbody">
+            <tr><td colspan="5" class="empty">还没有纱筒，先录入或点“填入示例筒”。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ② 片数与每格纱长 -->
+      <div class="yarn-card">
+        <h3>② 一次备几片样（1～6）与每格纱长</h3>
+        <div class="piece-count-row">
+          <label for="piece-count">片数</label>
+          <select id="piece-count">
+            <option value="1">1 片</option>
+            <option value="2" selected>2 片</option>
+            <option value="3">3 片</option>
+            <option value="4">4 片</option>
+            <option value="5">5 片</option>
+            <option value="6">6 片</option>
+          </select>
+          <span class="hint">每片填织一格要用的纱长（正整数 cm）</span>
+        </div>
+        <div id="piece-lengths" class="piece-lengths"></div>
+
+        <h3 class="lots-title">各色染批选择 <span class="hint">（默认“自动”找可行染批；可指定）</span></h3>
+        <div id="lot-choices" class="lot-choices">
+          <p class="hint">选择工位并连上后，这里按<b>服务端确认图</b>列出当前有色格的颜色及其可选染批。</p>
+        </div>
+
+        <div class="trial-actions">
+          <button id="trial-btn" class="primary-btn" disabled>试配（不扣纱）</button>
+          <span id="trial-basis" class="hint"></span>
+        </div>
+        <div id="trial-input-msg" class="form-msg"></div>
+      </div>
+
+      <!-- ③ 逐片方案 + 确认 -->
+      <div class="yarn-card yarn-plan-card">
+        <h3>③ 逐片备纱单 / 确认发纱</h3>
+        <div id="trial-result" class="trial-result">
+          <p class="hint">填好每格纱长后点“试配”：这里逐片列出配齐整批所需的筒号与用量；配不齐会标出色号。</p>
+        </div>
+        <div id="trial-live-warning"></div>
+        <div class="confirm-actions">
+          <button id="confirm-btn" class="issue-btn" disabled>确认发纱（按原单一次扣足）</button>
+          <button id="recalc-btn" class="mini-btn" hidden>按现状重算</button>
+          <button id="resend-confirm-btn" class="mini-btn" hidden>重发同次确认（查原结果）</button>
+        </div>
+        <div id="confirm-result" class="confirm-result"></div>
+      </div>
+    </div>
+  </section>
+
   <script src="/shared/pattern.js"></script>
   <script src="/shared/engine.js"></script>
+  <script src="/shared/yarn.js"></script>
   <script src="/shared/session.js"></script>
   <script src="app.js"></script>
 </body>
